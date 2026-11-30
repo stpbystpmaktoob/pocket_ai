@@ -2545,7 +2545,7 @@ html[data-theme="dark"] .office-art{filter:saturate(1.02) brightness(1.02)}
 }
 @media(max-width:640px){
   .p3-c .room-stage{height:230px}
-  .p3-c .sprite{height:70px;width:60px}
+  .p3-c .sprite{height:62px;width:54px}
   .dex-row{grid-template-columns:repeat(4,minmax(0,1fr))}
   .dex-mini b{font-size:8.5px}
   .dex-av{width:28px;height:28px}
@@ -5225,6 +5225,7 @@ html[data-theme="dark"] .stats{background:#251E2B;border-color:#3E2E46}
       var z = ZONES5[zk];
       var wide = window.innerWidth > 999;
       var home = { x: (z.x[0] + z.x[1]) / 2 + ((i % 3) - 1) * 3.2, y: z.y[0] + ((i % 2) ? 3.2 : 0) };
+      if(window.innerWidth <= 999) home = { x: 7 + i * 84 / Math.max(1, AIS.length - 1), y: 10 + (i % 2) * 5 };
       var m = {
         ai:ai, el:el, x:home.x, y:home.y, zone:zk,
         walking:false, endsAt:0, nextAt:performance.now() + 900 + i * 700,
@@ -5258,11 +5259,12 @@ html[data-theme="dark"] .stats{background:#251E2B;border-color:#3E2E46}
         zone: zk
       };
       var busy = false;
+      var minDx = window.innerWidth <= 999 ? 16 : 12.8;
       for(var i=0;i<movers.length;i++){
         var o = movers[i];
         if(o === m) continue;
-        if(Math.abs(o.x - cand.x) < 12.8 && Math.abs(o.y - cand.y) < 4.5){ busy = true; break; }
-        if(o.tx !== undefined && Math.abs(o.tx - cand.x) < 12){ busy = true; break; }
+        if(Math.abs(o.x - cand.x) < minDx && Math.abs(o.y - cand.y) < 4.5){ busy = true; break; }
+        if(o.tx !== undefined && Math.abs(o.tx - cand.x) < minDx){ busy = true; break; }
       }
       if(!busy) pick = cand;
       tries++;
