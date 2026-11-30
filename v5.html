@@ -3615,7 +3615,8 @@ html[data-theme="dark"] .stats{background:#251E2B;border-color:#3E2E46}
      ============================================================ */
   var ACCOUNT = { name:"마크툽", handle:"@makeutub9" };
   var RISK_TYPES = ["프로필 변경", "결제", "사업자 등록", "계약"];
-  var STORE_KEY = "maktoob.lab.v4";
+  var STORE_KEY_V4 = "maktoob.lab.v4";
+  var STORE_KEY = "maktoob.lab.v5";
   var API_DEFAULT = "https://pocket-ai-api.stpbystp-maktoob.workers.dev";
   var STAGES = [
     { id:"discover", idx:"01", label:"발굴" },
@@ -4077,9 +4078,18 @@ html[data-theme="dark"] .stats{background:#251E2B;border-color:#3E2E46}
   function loadState(){
     try{
       var raw = localStorage.getItem(STORE_KEY);
-      if(!raw) return null;
-      var o = JSON.parse(raw);
-      return (o && o.v === 4) ? o : null;
+      if(raw){
+        var o = JSON.parse(raw);
+        if(o && (o.v === 5 || o.v === 4)) return o;
+      }
+      /* v5 첫 로드: v4 키에 남아 있는 설정·일감을 v5 키로 옮긴다 (서버 URL·토큰 포함). v4 키는 남겨 둔다. */
+      var raw4 = localStorage.getItem(STORE_KEY_V4);
+      if(!raw4) return null;
+      var o4 = JSON.parse(raw4);
+      if(!o4 || o4.v !== 4) return null;
+      o4.v = 5;
+      try{ localStorage.setItem(STORE_KEY, JSON.stringify(o4)); }catch(e2){}
+      return o4;
     }catch(e){ return null; }
   }
 
@@ -4090,7 +4100,7 @@ html[data-theme="dark"] .stats{background:#251E2B;border-color:#3E2E46}
         bots[a.id] = { autoReply:a.autoReply, status:a.status, lastCheck:a.lastCheck, caps:a.caps };
       });
       localStorage.setItem(STORE_KEY, JSON.stringify({
-        v:4,
+        v:5,
         cards:cards,
         trash:trashCards,
         ais:AIS.filter(function(a){ return a.mine; }),
@@ -5925,10 +5935,10 @@ html[data-theme="dark"] .stats{background:#251E2B;border-color:#3E2E46}
     if(/승인|계약|결제|검토|보고/.test(t)) return ["jarvis"];
     if(/자료|문서|출처|정리/.test(t)) return ["min"];
     if(/디자인|색|썸네일|이미지|요소/.test(t)) return ["cora"];
-    if(/의뢰|제안서|영업|위시켓|아임웹/.test(t)) return ["ruby"];
-    if(/스레드|핫딜|커뮤니티|확산|sns/i.test(t)) return ["soda"];
-    if(/정산|세무|수익|고정비|지원금|장부/.test(t)) return ["mochi"];
-    if(/검수|팩트|보안|개인정보|결제 정보|점검/.test(t)) return ["bambi"];
+    if(/의뢰|제안서|영업|수주|견적|위시켓|아임웹/.test(t)) return ["ruby"];
+    if(/스레드|핫딜|커뮤니티|확산|게시|sns/i.test(t)) return ["soda"];
+    if(/정산|세무|수익|고정비|지원금|장부|계산서|환급/.test(t)) return ["mochi"];
+    if(/검수|팩트|보안|개인정보|결제 정보|점검|확인|권한/.test(t)) return ["bambi"];
     return ["selin"];
   }
 
@@ -5938,10 +5948,10 @@ html[data-theme="dark"] .stats{background:#251E2B;border-color:#3E2E46}
     if(/설문|신청|제출/.test(text) && ai.id === "selin") return "설문 건은 제가 바로 신청할게요. 본인인증 필요 건만 알려드릴게요.";
     if(/자료|문서|정리/.test(text) && ai.id === "min") return "관련 자료 찾아서 자료실에 정리해 둘게요.";
     if(/디자인|색|썸네일/.test(text) && ai.id === "cora") return "색 시안 두 개로 잡아서 여기 올려둘게요.";
-    if(/의뢰|제안|영업|위시켓|아임웹|당근/.test(text) && ai.id === "ruby") return "의뢰 후보 정리해서 제안서 초안으로 올릴게요. 예산·일정만 알려 주세요.";
-    if(/스레드|sns|핫딜|커뮤니티|확산|조회/.test(text) && ai.id === "soda") return "같은 톤으로 3편 준비할게요. 첫 문장은 결과 문장으로 갈게요!";
-    if(/정산|세무|수익|고정비|지원금|장부/.test(text) && ai.id === "mochi") return "수익·고정비 표로 정리해서 장부에 올릴게요. 출처 없는 숫자는 빼겠습니다.";
-    if(/검수|팩트|보안|개인정보|결제 정보/.test(text) && ai.id === "bambi") return "팩트와 개인정보 항목 마지막까지 확인할게요. 수정 문구로 정리해 드립니다.";
+    if(/의뢰|제안|영업|수주|견적|위시켓|아임웹|당근/.test(text) && ai.id === "ruby") return "의뢰 후보 정리해서 제안서 초안으로 올릴게요. 예산·일정만 알려 주세요.";
+    if(/스레드|sns|핫딜|커뮤니티|확산|게시|조회/.test(text) && ai.id === "soda") return "같은 톤으로 3편 준비할게요. 첫 문장은 결과 문장으로 갈게요!";
+    if(/정산|세무|수익|고정비|지원금|장부|계산서|환급/.test(text) && ai.id === "mochi") return "수익·고정비 표로 정리해서 장부에 올릴게요. 출처 없는 숫자는 빼겠습니다.";
+    if(/검수|팩트|보안|개인정보|결제 정보|확인|권한/.test(text) && ai.id === "bambi") return "팩트와 개인정보 항목 마지막까지 확인할게요. 수정 문구로 정리해 드립니다.";
     return pool[Math.floor(Math.random() * pool.length)];
   }
 
@@ -7227,7 +7237,7 @@ html[data-theme="dark"] .stats{background:#251E2B;border-color:#3E2E46}
       else if(act === "srv-load") serverLoadCards();
       else if(act === "srv-local") serverLocalMode();
       else if(act === "reset-yes"){
-        try{ localStorage.removeItem(STORE_KEY); }catch(err){}
+        try{ localStorage.removeItem(STORE_KEY); localStorage.removeItem(STORE_KEY_V4); }catch(err){}
         location.reload();
       }
       else if(act === "hire") openModal("newai");
