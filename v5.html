@@ -6074,7 +6074,7 @@ html[data-theme="dark"] .stats{background:#251E2B;border-color:#3E2E46}
 
   function mentionTargets(text){
     var found = [];
-    if(/@all\b/i.test(text)) return AIS.filter(function(a){ return a.autoReply; }).slice(0,2).map(function(a){ return a.id; });
+    if(/@all\b/i.test(text)) return AIS.filter(function(a){ return a.autoReply; }).map(function(a){ return a.id; });
     AIS.forEach(function(a){
       if(text.indexOf("@" + a.name) !== -1) found.push(a.id);
     });
@@ -6087,7 +6087,8 @@ html[data-theme="dark"] .stats{background:#251E2B;border-color:#3E2E46}
     if(/스레드|핫딜|커뮤니티|확산|게시|sns/i.test(t)) return ["soda"];
     if(/정산|세무|수익|고정비|지원금|장부|계산서|환급/.test(t)) return ["mochi"];
     if(/검수|팩트|보안|개인정보|결제 정보|점검|확인|권한/.test(t)) return ["bambi"];
-    return ["selin"];
+    // 지목·키워드가 없으면 총괄 자비스가 받는다 (오더는 메인에게만)
+    return ["jarvis"];
   }
 
   function botLine(ai, text){
@@ -6180,7 +6181,7 @@ html[data-theme="dark"] .stats{background:#251E2B;border-color:#3E2E46}
       said.push(ai.name);
     }
     var hadActions = false;
-    var jobs = targets.slice(0, 2).map(function(id, i){
+    var jobs = targets.map(function(id, i){
       var ai = aiById(id);
       if(!ai || !ai.autoReply) return Promise.resolve(null);
       if(serverReady()){
