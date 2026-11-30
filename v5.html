@@ -562,6 +562,20 @@ button,input,select,textarea{font-family:inherit}
 .attn-go{flex:0 0 auto;font-size:10px;font-weight:900;color:var(--accent-d);white-space:nowrap}
 .attn-empty{margin-top:7px;font-size:11.5px;font-weight:700;color:var(--ink2);background:#fff;border:1.5px dashed var(--line2);border-radius:10px;padding:9px 10px;text-align:center}
 .attn-note{margin-top:7px;font-size:9.5px;color:var(--ink3)}
+.jobq{grid-column:1/-1;background:#fff;border:1.5px solid #F5DBE4;border-radius:12px;padding:8px 11px 9px;box-shadow:0 2px 0 #F7E1E9}
+.jobq-head{font-size:11px;font-weight:900;color:var(--accent-d)}
+.jobq-n{font-size:9.5px;font-weight:800;color:var(--ink3);margin-left:4px}
+.jobq-row{display:flex;align-items:center;gap:8px;margin-top:6px;padding:6px 8px;background:#FFFBFD;border:1.5px dashed var(--line);border-radius:10px}
+.jobq-tt{flex:1 1 auto;min-width:0;font-size:11.5px;font-weight:800;line-height:1.45;color:var(--ink2);overflow-wrap:break-word}
+.jobq-bot{flex:0 0 auto;font-size:9.5px;font-weight:700;color:var(--ink3);white-space:nowrap}
+.job-line{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:6px}
+.job-chip{display:inline-block;font-size:9px;font-weight:800;line-height:1.5;padding:0 6px;border-radius:999px;background:#EAF2FF;color:#3D6CB5;border:1px solid #C9DCF7;white-space:nowrap}
+.job-chip.running{background:#FFF3D6;color:#8A6D00;border-color:#F0D48A}
+.job-chip.review{background:#F1FAF5;color:#4E9478;border-color:#CCEBDD}
+.job-chip.failed{background:#FFF0F4;color:#C93F68;border-color:#F6C3D3}
+.job-review-btn{display:inline-block;font-size:9px;font-weight:800;line-height:1.5;padding:1px 8px;border-radius:999px;background:#6D57B0;color:#fff;cursor:pointer;white-space:nowrap}
+.jobres-sum{background:#FFFBFD;border:1.5px dashed var(--line);border-radius:10px;padding:9px 11px;font-size:11.5px;line-height:1.75;white-space:pre-wrap;word-break:keep-all;color:#3B3238;max-height:210px;overflow:auto}
+.jobres-frame{width:100%;min-height:320px;border:1.5px solid var(--line);border-radius:10px;background:#fff}
 .board{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px;padding:8px}
 .col{display:flex;flex-direction:column;min-width:0;background:#FFFCFE;border:1.5px solid #F6DDE6;border-radius:12px;box-shadow:0 1px 0 #fff inset}
 .col.is-active{border-color:var(--p3);box-shadow:0 0 0 2px #FCE3EC}
@@ -1756,6 +1770,10 @@ html[data-theme="dark"] .dr-meta{background:#241C2A;border-color:#3B2C42}
 html[data-theme="dark"] .dr-meta dl{border-color:#3B2C42}
 html[data-theme="dark"] .dr-body{background:#221A27}
 html[data-theme="dark"] .draft{background:#2A2130;border-color:#43343A;color:#EDE1E7}
+html[data-theme="dark"] .jobq{background:#2A2130;border-color:#43343A}
+html[data-theme="dark"] .jobq-row{background:#241C29;border-color:#43343A}
+html[data-theme="dark"] .jobres-sum{background:#2A2130;border-color:#43343A;color:#EDE1E7}
+html[data-theme="dark"] .jobres-frame{background:#241C29;border-color:#43343A}
 html[data-theme="dark"] .memo{background:#2A2438;border-color:#453C63;color:#DDD5EE}
 html[data-theme="dark"] .empty{background:#241C2A;border-color:#40304A;color:#A18B98}
 html[data-theme="dark"] .consent{background:repeating-linear-gradient(135deg,#2A2130 0 9px,#31232E 9px 18px);border-color:#6E4356}
@@ -4027,6 +4045,8 @@ html[data-theme="dark"] .stats{background:#251E2B;border-color:#3E2E46}
   var AIS = BASE_AIS.map(clone);
   var cards = DEMO_CARDS.map(clone);
   var trashCards = [];
+  var jobs = []; /* 서버 작업 큐 (GET /api/jobs) — 서버 모드에서만 채워짐, 로컬 저장 안 함 */
+  var jobsLoading = false;
   var docs = DEMO_DOCS.map(clone);
   var folios = DEMO_FOLIOS.map(clone);
   var chat = DEMO_CHAT.map(clone);
@@ -4138,6 +4158,29 @@ html[data-theme="dark"] .stats{background:#251E2B;border-color:#3E2E46}
     });
   }
   function cardById(id){ for(var i=0;i<cards.length;i++){ if(cards[i].id===id) return cards[i]; } return null; }
+  var JOB_STATUS_LABEL = { queued:"작업 대기 중", running:"작업 진행 중", review:"검토 대기", failed:"작업 실패", done:"작업 완료" };
+  function jobById(id){ for(var i=0;i<jobs.length;i++){ if(jobs[i].id===id) return jobs[i]; } return null; }
+  function jobForCard(cardId){
+    if(!cardId) return null;
+    var best = null, bestRank = 99;
+    var rank = { review:0, running:1, queued:2, failed:3 };
+    for(var i=0;i<jobs.length;i++){
+      var j = jobs[i];
+      if(j.cardId !== cardId) continue;
+      if(j.status === "done") continue;
+      var r = (rank[j.status] === undefined) ? 4 : rank[j.status];
+      if(r < bestRank){ best = j; bestRank = r; }
+    }
+    return best;
+  }
+  function jobBotName(j){
+    if(!j || !j.bot) return "";
+    for(var i=0;i<AIS.length;i++){ if(AIS[i].id === j.bot) return AIS[i].name; }
+    return String(j.bot);
+  }
+  function jobChipHTML(j){
+    return '<span class="job-chip ' + esc(j.status || "") + '">' + esc(JOB_STATUS_LABEL[j.status] || j.status || "") + "</span>";
+  }
   function aiById(id){ for(var i=0;i<AIS.length;i++){ if(AIS[i].id===id) return AIS[i]; } return AIS[0]; }
   function docById(id){ for(var i=0;i<docs.length;i++){ if(docs[i].id===id) return docs[i]; } return null; }
   function folioById(id){ for(var i=0;i<folios.length;i++){ if(folios[i].id===id) return folios[i]; } return null; }
@@ -4244,13 +4287,18 @@ html[data-theme="dark"] .stats{background:#251E2B;border-color:#3E2E46}
     if(c.hold){
       rec += '<div class="card-rec hold">⏸ 보류 · ' + esc(String(c.hold.by).split(" ")[0]) + " " + hhmm(c.hold.at) + "</div>";
     }
+    var job = jobForCard(c.id), jobHtml = "";
+    if(job){
+      jobHtml = '<div class="job-line">' + jobChipHTML(job) +
+        (job.status === "review" ? '<span class="job-review-btn" role="button" data-act="job-result" data-job="' + esc(job.id) + '">결과 확인</span>' : "") + "</div>";
+    }
     return '<button class="card' + (c.id === state.movedId ? " is-moved" : "") + '" type="button" data-id="' + esc(c.id) + '">' +
       '<div class="card-top"><span class="tagc' + (risk ? " risk" : "") + '">' + esc(c.tag) + "</span>" +
         (c.stage === "done" ? '<span class="tagc done">완료</span>' : "") + "</div>" +
       '<div class="card-title">' + esc(c.title) + "</div>" +
       '<div class="card-who"><span class="av ' + esc(ai.av) + '" aria-hidden="true"></span><b>' + esc(ai.name) + "</b>" +
         '<span class="card-due' + (c.dueState === "urgent" ? " urgent" : "") + '">' + esc(c.due) + "</span></div>" +
-      rec +
+      rec + jobHtml +
     "</button>";
   }
 
@@ -4289,12 +4337,27 @@ html[data-theme="dark"] .stats{background:#251E2B;border-color:#3E2E46}
     '</div>';
   }
 
+  function jobQueueHTML(){
+    if(!serverReady()) return "";
+    var active = jobs.filter(function(j){ return j.status === "queued" || j.status === "running" || j.status === "review"; });
+    if(!active.length) return "";
+    var rows = active.map(function(j){
+      var btn = j.status === "review"
+        ? '<button class="btn btn-ghost btn-sm" type="button" data-act="job-result" data-job="' + esc(j.id) + '">결과 확인</button>'
+        : "";
+      return '<div class="jobq-row"><span class="jobq-tt">' + esc(j.title || j.kind || "작업") + "</span>" +
+        (jobBotName(j) ? '<span class="jobq-bot">' + esc(jobBotName(j)) + "</span>" : "") +
+        jobChipHTML(j) + btn + "</div>";
+    }).join("");
+    return '<div class="jobq" role="status"><div class="jobq-head">작업 큐<span class="jobq-n">' + active.length + "건</span></div>" + rows + "</div>";
+  }
+
   function renderBoard(){
     var demoBanner = serverReady() ? "" :
       '<div class="demo-banner" role="status" style="margin:0 0 10px;padding:10px 12px;border:1px solid #E8B84B;background:#FFF6DB;color:#6B4E00;border-radius:12px;font-size:12px;line-height:1.6">' +
       '<b>데모 모드</b> — 서버에 저장되지 않아요. 승인·보류는 서버 연결 뒤에만 돼요. ' +
       '<button type="button" id="demoBannerBtn" style="margin-left:6px;padding:4px 10px;border-radius:999px;border:1px solid #6D57B0;background:#6D57B0;color:#fff;font-size:12px;cursor:pointer">서버 연결하기</button></div>';
-    boardEl.innerHTML = attentionBoxHTML() + demoBanner + STAGES.map(function(s){
+    boardEl.innerHTML = attentionBoxHTML() + jobQueueHTML() + demoBanner + STAGES.map(function(s){
       var list = cards.filter(function(c){ return c.stage === s.id; });
       var note = laneNote(s.id, list);
       return '<section class="col' + (s.id === state.stage ? " is-active" : "") + '" data-stage="' + s.id + '" aria-label="' + s.label + '">' +
@@ -4597,6 +4660,7 @@ html[data-theme="dark"] .stats{background:#251E2B;border-color:#3E2E46}
     if(!state.modal) return;
     var t = state.modal.type, body = "", title = "";
     if(t === "card"){ body = viewCard(); title = "쪽지 · " + esc(state.modal.id); }
+    else if(t === "jobresult"){ body = viewJobResult(); title = "작업 결과"; }
     else if(t === "ai"){ body = viewAI(); title = "프로필 · AI"; }
     else if(t === "dex"){ body = viewDex(); title = "주민도감"; }
     else if(t === "newai"){ body = viewNewAI(); title = "새 AI 채용"; }
@@ -4631,9 +4695,13 @@ html[data-theme="dark"] .stats{background:#251E2B;border-color:#3E2E46}
       "<dl><dt>유형</dt><dd" + (risk ? ' class="warn"' : "") + ">" + esc(c.tag) + "</dd></dl>" +
     "</div>";
 
-    var draftSec = '<section class="sec"><div class="sec-h"><h3>초안 전문</h3>' +
-      (c.draftMeta ? '<span class="sec-sub">' + esc(c.draftMeta) + "</span>" : "") +
-      '</div><div class="draft-wrap"><div class="draft">' + esc(c.draft) + "</div></div></section>";
+    var draftSec = "";
+    if(c.draft && String(c.draft).trim()){
+      draftSec = '<section class="sec"><div class="sec-h"><h3>초안</h3>' +
+        (c.draftMeta ? '<span class="sec-sub">' + esc(c.draftMeta) + "</span>" : "") +
+        '<button class="btn btn-ghost btn-sm" type="button" data-act="copy-draft" style="margin-left:auto">복사</button>' +
+        '</div><div class="draft-wrap"><div class="draft">' + esc(c.draft) + "</div></div></section>";
+    }
 
     var memoSec = '<section class="sec"><div class="sec-h"><h3>자비스 검토 메모</h3>' +
       (c.memo && c.memoMeta ? '<span class="sec-sub">' + esc(c.memoMeta) + "</span>" : "") + "</div>" +
@@ -4725,6 +4793,59 @@ html[data-theme="dark"] .stats{background:#251E2B;border-color:#3E2E46}
       "</div>" + meta +
       '<div class="dr-body">' + draftSec + memoSec + consentSec + recSec + holdBox + "</div>" +
       '<div class="dr-foot">' + foot + "</div>";
+  }
+
+  function fallbackCopy(text, done){
+    try{
+      var ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = false;
+      try{ ok = document.execCommand("copy"); }catch(e2){ ok = false; }
+      document.body.removeChild(ta);
+      done(!!ok);
+    }catch(e){ done(false); }
+  }
+  function copyDraft(){
+    var c = cardById(state.modal && state.modal.id);
+    if(!c || !c.draft) return;
+    var text = String(c.draft);
+    function done(ok){
+      showToast(ok ? "<b>초안을 복사했어요.</b>" : "<b>복사하지 못했어요.</b> 초안을 직접 드래그해서 복사해 주세요.");
+    }
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(function(){ done(true); }, function(){ fallbackCopy(text, done); });
+    }else{
+      fallbackCopy(text, done);
+    }
+  }
+  function openJobResult(jobId){
+    if(!jobById(jobId)){ showToast("<b>작업 결과를 찾지 못했어요.</b> 보드를 새로고침한 뒤 다시 눌러 주세요."); return; }
+    openModal("jobresult", jobId);
+  }
+  function viewJobResult(){
+    var j = jobById(state.modal.id);
+    if(!j){ closeModal(); return ""; }
+    var sum = j.result
+      ? '<div class="jobres-sum">' + esc(j.result) + "</div>"
+      : '<div class="empty">요약이 아직 없어요. 작업이 끝나면 여기에 결과가 보여요.</div>';
+    var frame = "";
+    if(j.resultHtml){
+      frame = '<section class="sec"><div class="sec-h"><h3>결과 미리보기</h3></div>' +
+        '<iframe class="jobres-frame" sandbox="" srcdoc="' + esc(j.resultHtml) + '" title="작업 결과 미리보기"></iframe></section>';
+    }
+    return '<div class="dr-head">' +
+        '<div class="dr-eyebrow">작업 결과 · ' + esc(j.id) + "</div>" +
+        '<h2 class="dr-title" id="drTitle">' + esc(j.title || j.kind || "작업") + "</h2>" +
+        '<div class="dr-tags">' + jobChipHTML(j) +
+          (jobBotName(j) ? '<span class="tagc">' + esc(jobBotName(j)) + "</span>" : "") +
+          (j.kind ? '<span class="tagc">' + esc(j.kind) + "</span>" : "") +
+        "</div></div>" +
+      '<div class="dr-body"><section class="sec" style="border-top:0;padding-top:0"><div class="sec-h"><h3>결과 요약</h3></div>' + sum + "</section>" + frame + "</div>" +
+      '<div class="dr-foot"><div class="dr-foot-row"><div class="foot-note">결과는 미리보기예요. 발행·적용은 마크툽 확인 뒤에 해요.</div>' +
+        '<div class="foot-actions"><button class="btn btn-ghost" type="button" data-act="close">닫기</button></div></div></div>';
   }
 
   function viewAI(){
@@ -5497,7 +5618,7 @@ html[data-theme="dark"] .stats{background:#251E2B;border-color:#3E2E46}
       clearTimeout(to);
       var data = null;
       try{ data = await res.json(); }catch(e2){ data = null; }
-      if(res.ok && data && data.reply) return { reply:String(data.reply) };
+      if(res.ok && data && data.reply) return { reply:String(data.reply), actions:Array.isArray(data.actions) ? data.actions : null };
       return null;
     }catch(e){
       clearTimeout(to);
@@ -5751,12 +5872,33 @@ html[data-theme="dark"] .stats{background:#251E2B;border-color:#3E2E46}
       renderMemos();
     }
   }
+  async function loadJobsFromServer(){
+    if(!serverReady() || jobsLoading) return;
+    jobsLoading = true;
+    try{
+      var res = await apiGet("/api/jobs");
+      if(res.ok && res.data && Array.isArray(res.data.jobs)){
+        jobs = res.data.jobs.map(function(j){
+          return {
+            id:j.id, kind:j.kind || "", title:j.title || "", prompt:j.prompt || "",
+            cardId:j.cardId || null, bot:j.bot || "", status:j.status || "",
+            result:j.result || "", resultHtml:j.resultHtml || "", error:j.error || "",
+            createdAt:j.createdAt || "", updatedAt:j.updatedAt || ""
+          };
+        });
+        renderBoard();
+      }
+    }catch(e){}
+    jobsLoading = false;
+  }
+
   async function syncAllFromServer(){
     if(!serverReady()) return;
     await syncChatFromServer();
     await syncBotsFromServer();
     await syncEventsFromServer();
     await syncMemosFromServer();
+    await loadJobsFromServer();
     await loadTrashFromServer();
     saveState();
   }
@@ -6031,12 +6173,13 @@ html[data-theme="dark"] .stats{background:#251E2B;border-color:#3E2E46}
       ai.lastCheck = nowHM();
       said.push(ai.name);
     }
+    var hadActions = false;
     var jobs = targets.slice(0, 2).map(function(id, i){
       var ai = aiById(id);
       if(!ai || !ai.autoReply) return Promise.resolve(null);
       if(serverReady()){
         return apiAiReply(ai.id, m.room, m.text).then(function(r){
-          if(r && r.reply){ postReply(ai, i, r.reply); }
+          if(r && r.reply){ postReply(ai, i, r.reply); if(r.actions && r.actions.length) hadActions = true; }
           else { showToast("AI 답변이 안 돼서 기본 문구로 답했어요"); postReply(ai, i, botLine(ai, m.text)); }
         });
       }
@@ -6049,6 +6192,7 @@ html[data-theme="dark"] .stats{background:#251E2B;border-color:#3E2E46}
         if(ai0) postReply(ai0, 0, "지금 답을 만들지 못했어요. 다시 한 번 말씀해 주세요.");
       }
       finishBotReply(m, said);
+      if(hadActions && serverReady()) serverLoadCards();
     }).catch(function(){
       try{
         if(!said.length && targets.length){
@@ -6905,6 +7049,8 @@ html[data-theme="dark"] .stats{background:#251E2B;border-color:#3E2E46}
       if(el) openModal("ai", el.getAttribute("data-ai"));
     });
     if(boardEl) boardEl.addEventListener("click", function(e){
+      var jr = e.target.closest('[data-act="job-result"]');
+      if(jr){ openJobResult(jr.getAttribute("data-job")); return; }
       var el = e.target.closest(".card");
       if(el) openModal("card", el.getAttribute("data-id"));
     });
@@ -7202,6 +7348,7 @@ html[data-theme="dark"] .stats{background:#251E2B;border-color:#3E2E46}
       var act = t.getAttribute("data-act");
       var id = t.getAttribute("data-id");
       if(act === "close") closeModal();
+      else if(act === "copy-draft") copyDraft();
       else if(act === "approve") approveCard();
       else if(act === "complete") completeCard();
       else if(act === "trash-card") trashCard(id);
